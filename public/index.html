@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusTransit Live — University Transport Monitor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation & Live Controls Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🚌</div>
+        <div>
+          <h1>CampusTransit Live</h1>
+          <p class="subtitle">Real-Time University Shuttle &amp; Telemetry Monitor</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="connection-pill" class="status-pill status-loading" aria-live="polite">
+          <span class="dot"></span>
+          <span id="connection-text">Connecting…</span>
+        </div>
+
+        <div class="control-group" role="group" aria-label="Simulation controls">
+          <label for="speed-select" class="sr-only">Simulation speed</label>
+          <select id="speed-select" class="btn-select" title="Telemetry simulation speed">
+            <option value="1">Sim 1×</option>
+            <option value="2">Sim 2×</option>
+            <option value="5">Sim 5×</option>
+          </select>
+          <button id="toggle-sim-btn" class="btn btn-secondary" type="button">Pause Sim</button>
+          <button id="delay-btn" class="btn btn-warning" type="button" title="Inject +3 min delay on selected bus">
+            +3m Delay
+          </button>
+        </div>
+
+        <div class="control-group">
+          <button id="refresh-btn" class="btn btn-primary" type="button">Refresh</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Error State Banner (hidden unless API/network error occurs) -->
+    <section id="error-banner" class="error-banner hidden" role="alert">
+      <div class="error-banner-content">
+        <strong>Telemetry Connection Issue:</strong>
+        <span id="error-message">Unable to reach transport monitoring server.</span>
+      </div>
+      <button id="retry-btn" class="btn btn-danger" type="button">Retry Now</button>
+    </section>
+
+    <!-- Loading Skeleton Banner -->
+    <section id="loading-state" class="loading-state">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Initializing campus routes and live vehicle telemetry…</p>
+    </section>
+
+    <!-- Main Dashboard Content -->
+    <main id="dashboard" class="dashboard hidden">
+      <!-- Fleet Overview KPIs -->
+      <section class="fleet-kpis" aria-label="Fleet summary">
+        <article class="kpi-card">
+          <span class="kpi-label">Active Shuttles</span>
+          <strong id="kpi-buses" class="kpi-value">--</strong>
+          <span id="kpi-routes" class="kpi-sub">-- routes running</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Fleet Occupancy</span>
+          <strong id="kpi-occupancy" class="kpi-value">--%</strong>
+          <span id="kpi-passengers" class="kpi-sub">-- / -- riders</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Avg Fleet Speed</span>
+          <strong id="kpi-speed" class="kpi-value">-- km/h</strong>
+          <span id="kpi-tick" class="kpi-sub">Tick #--</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Schedule Health</span>
+          <strong id="kpi-delays" class="kpi-value">--</strong>
+          <span id="kpi-updated" class="kpi-sub">Updated --</span>
+        </article>
+      </section>
+
+      <!-- Route Selector Bar -->
+      <section class="panel route-selector-panel" aria-label="Route filter">
+        <div class="panel-header">
+          <h2>Campus Routes</h2>
+          <span class="panel-hint">Filter fleet &amp; map by corridor</span>
+        </div>
+        <div id="route-tabs" class="route-tabs" role="tablist"></div>
+      </section>
+
+      <!-- Workspace Grid: Bus Selector + Live Map + Selected Vehicle Details -->
+      <div class="workspace-grid">
+        <!-- Left Column: Active Bus Selector -->
+        <aside class="panel bus-list-panel" aria-label="Active buses">
+          <div class="panel-header">
+            <h2>Active Vehicles</h2>
+            <span id="bus-count-badge" class="badge">0</span>
+          </div>
+          <div id="bus-list" class="bus-list"></div>
+        </aside>
+
+        <!-- Right Column: Live Map, Status Cards, and Stop Timeline -->
+        <div class="detail-column">
+          <!-- Interactive SVG Campus Route Map -->
+          <section class="panel map-panel" aria-label="Live campus route map">
+            <div class="panel-header">
+              <div>
+                <h2 id="map-title">Live Campus Telemetry Map</h2>
+                <p id="map-subtitle" class="panel-hint">Click any shuttle marker to inspect its live schedule</p>
+              </div>
+              <div class="map-legend">
+                <span class="legend-item"><span class="legend-dot stop-dot"></span>Stop</span>
+                <span class="legend-item"><span class="legend-dot bus-dot"></span>Active Bus</span>
+              </div>
+            </div>
+            <div class="map-container">
+              <svg id="campus-map" viewBox="0 0 800 420" role="img" aria-label="University transport map"></svg>
+            </div>
+          </section>
+
+          <!-- Selected Bus Live Status Cards -->
+          <section id="selected-bus-section" class="status-cards-grid" aria-label="Selected bus real-time metrics">
+            <article class="status-card">
+              <div class="card-head">
+                <span class="card-label">Next Stop &amp; ETA</span>
+                <span id="card-source-badge" class="badge badge-muted">--</span>
+              </div>
+              <div id="card-next-stop" class="card-primary">--</div>
+              <div class="card-metric-row">
+                <span id="card-next-eta" class="highlight-metric">--</span>
+                <span id="card-next-distance" class="card-meta">-- m away</span>
+              </div>
+              <div id="card-next-clock" class="card-foot">Est. arrival --</div>
+            </article>
+
+            <article class="status-card">
+              <div class="card-head">
+                <span class="card-label">Speed &amp; Route Progress</span>
+                <span id="card-progress-pct" class="badge badge-info">0%</span>
+              </div>
+              <div id="card-speed" class="card-primary">-- km/h</div>
+              <div class="progress-track" aria-hidden="true">
+                <div id="card-progress-bar" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <div id="card-distance-summary" class="card-foot">-- m traveled · -- m left</div>
+            </article>
+
+            <article class="status-card">
+              <div class="card-head">
+                <span class="card-label">Occupancy &amp; Load</span>
+                <span id="card-load-badge" class="badge">--</span>
+              </div>
+              <div id="card-occupancy-pct" class="card-primary">--%</div>
+              <div class="progress-track" aria-hidden="true">
+                <div id="card-occupancy-bar" class="progress-fill" style="width: 0%"></div>
+              </div>
+              <div id="card-occupancy-detail" class="card-foot">-- / -- passengers · -- seats free</div>
+            </article>
+
+            <article class="status-card">
+              <div class="card-head">
+                <span class="card-label">Schedule &amp; Telemetry</span>
+                <span id="card-delay-badge" class="badge">--</span>
+              </div>
+              <div id="card-bus-title" class="card-primary">--</div>
+              <div id="card-route-name" class="card-meta">--</div>
+              <div id="card-coords" class="card-foot">GPS --, --</div>
+            </article>
+          </section>
+
+          <!-- Stop-by-Stop Dynamic Schedule Timeline -->
+          <section class="panel timeline-panel" aria-label="Stop-by-stop dynamic schedule">
+            <div class="panel-header">
+              <div>
+                <h2>Dynamic Stop-by-Stop Schedule</h2>
+                <p id="timeline-subtitle" class="panel-hint">Real-time ETAs recalculated from current position &amp; speed</p>
+              </div>
+              <span id="timeline-bus-pill" class="badge badge-muted">Select a bus</span>
+            </div>
+            <div id="stop-timeline" class="stop-timeline"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

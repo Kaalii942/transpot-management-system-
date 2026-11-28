@@ -1,0 +1,23 @@
+{
+  "name": "campus-transit-monitor",
+  "version": "1.0.0",
+  "description": "Real-time university transport monitoring web application with Express.js backend and vanilla HTML/CSS/JS frontend (zero database).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "university",
+    "transport",
+    "transit",
+    "telemetry",
+    "eta",
+    "express",
+    "real-time"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
